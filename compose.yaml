@@ -3,6 +3,9 @@ services:
     build: .
     ports:
       - "127.0.0.1:28601:8501"
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
     read_only: true
     tmpfs:
       - /tmp:size=128m

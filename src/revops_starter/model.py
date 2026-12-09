@@ -1,10 +1,12 @@
 """Input contract and illustrative policy. No CRM credentials or external calls."""
 
 import json
+import random
 from datetime import date, timedelta
 from importlib.resources import files
 
 import duckdb
+from faker import Faker
 
 DEMO_DATE = date(2030, 6, 15)
 
@@ -46,7 +48,8 @@ def create_database(policy=None):
             amount DECIMAL(14,2) NOT NULL CHECK (amount >= 0),
             created_on DATE NOT NULL, stage_entered_on DATE NOT NULL,
             expected_close_on DATE, closed_on DATE,
-            next_step VARCHAR, next_step_due DATE
+            next_step VARCHAR, next_step_due DATE,
+            segment VARCHAR, source VARCHAR
         );
         CREATE TABLE activities (
             activity_id VARCHAR PRIMARY KEY,
@@ -77,6 +80,9 @@ def seed_demo(db, as_of=DEMO_DATE):
     if stage_names != ["Discover", "Evaluate", "Propose", "Commit", "Won", "Lost"]:
         raise ValueError("The built-in demo requires the supplied example stages")
     rows, activities = [], []
+    fake = Faker("en_US")
+    fake.seed_instance(73021)
+    rng = random.Random(73021)
     for i, company in enumerate(companies):
         deal_id = f"D-{1001 + i}"
         stage = stage_names[i % 4] if i < 16 else ("Won" if i < 21 else "Lost")
@@ -93,7 +99,9 @@ def seed_demo(db, as_of=DEMO_DATE):
             age, step, due = 32, "Confirm evaluation feedback", as_of - timedelta(days=6)
         rows.append((deal_id, company, owner, stage, 8000 + (i % 9) * 4500,
                      as_of - timedelta(days=65 + i), closed or as_of - timedelta(days=age),
-                     closed or as_of + timedelta(days=10 + i), closed, step, due))
+                     closed or as_of + timedelta(days=10 + i), closed, step, due,
+                     "Growth" if i % 2 == 0 else "Enterprise",
+                     "Referral" if i % 3 == 0 else "Outbound"))
         if i != 10:
             recency = 24 if i == 6 else (i * 3) % 22
             for offset, kind, note in [
@@ -101,10 +109,28 @@ def seed_demo(db, as_of=DEMO_DATE):
                 (recency, "Meeting", "Discussed goals and agreed to review next steps."),
             ]:
                 activities.append((f"A-{i}-{offset}", deal_id,
-                                   as_of - timedelta(days=offset), kind, note))
+                                   min(as_of - timedelta(days=offset), closed or as_of), kind, note))
+    # Balanced 2x2 cells isolate the planted segment and source associations.
+    # Walkthrough identities above remain stable; new identities/text use Faker.
+    historical_owners = [fake.name() for _ in range(4)]
+    for i in range(216):
+        cell, within = divmod(i, 54)
+        segment = "Growth" if cell < 2 else "Enterprise"
+        source = "Referral" if cell % 2 == 0 else "Outbound"
+        wins = [49, 32, 27, 5][cell]
+        won = within < wins
+        closed = as_of - timedelta(days=1 + (within * 6 + cell * 13) % 365)
+        cycle = rng.randint(18, 35) if segment == "Growth" else rng.randint(55, 95)
+        created = closed - timedelta(days=cycle)
+        deal_id = f"H-{i + 1:04d}"
+        rows.append((deal_id, fake.company(), historical_owners[i % 4],
+                     "Won" if won else "Lost", 8000 + rng.randrange(20) * 2500,
+                     created, closed, closed, closed, None, None, segment, source))
+        activities.append((f"HA-{i}", deal_id, created + timedelta(days=3),
+                           "Meeting", fake.sentence()))
     db.execute("BEGIN")
     try:
-        db.executemany("INSERT INTO deals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        db.executemany("INSERT INTO deals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
         db.executemany("INSERT INTO activities VALUES (?, ?, ?, ?, ?)", activities)
         db.execute("COMMIT")
     except Exception:
