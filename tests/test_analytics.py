@@ -16,7 +16,7 @@ def db():
 
 def insert_deal(db, deal_id, stage, amount, closed=None, owner="Example owner",
                 step="Review plan", due="2030-06-16", entered="2030-06-10"):
-    db.execute("INSERT INTO deals VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    db.execute("INSERT INTO deals (deal_id, company, owner, stage, amount, created_on, stage_entered_on, expected_close_on, closed_on, next_step, next_step_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                [deal_id, "Example Company", owner, stage, amount, "2030-04-01",
                 entered, "2030-06-30", closed, step, due])
 
@@ -66,7 +66,8 @@ def test_demo_reproducibility_reset_and_guided_scenario():
     db = demo_database()
     try:
         original = deal_rows(db, DEMO_DATE)
-        assert len(original) == 24
+        original_activities = db.execute("SELECT * FROM activities ORDER BY activity_id").fetchall()
+        assert len(original) == 240
         assert summary(db, DEMO_DATE)["open_deals"] == 16
         juniper = [i for i in action_queue(db, DEMO_DATE) if i["deal_id"] == "D-1007"]
         assert {i["code"] for i in juniper} == {
@@ -78,7 +79,8 @@ def test_demo_reproducibility_reset_and_guided_scenario():
         replacement = demo_database()
         try:
             assert deal_rows(replacement, DEMO_DATE).equals(original)
-            assert len(replacement.execute("SELECT * FROM activities").fetchall()) == 46
+            assert replacement.execute("SELECT * FROM activities ORDER BY activity_id").fetchall() == original_activities
+            assert len(original_activities) == 262
         finally:
             replacement.close()
     finally:

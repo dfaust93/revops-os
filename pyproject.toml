@@ -9,7 +9,7 @@ description = "A demo-first RevOps workspace for pipeline health and sales follo
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{name = "Jay Singh"}]
-dependencies = ["duckdb==1.5.6", "streamlit==1.68.0"]
+dependencies = ["duckdb==1.5.6", "streamlit==1.68.0", "Faker==40.1.0"]
 
 [project.optional-dependencies]
 dev = ["pytest==8.4.2", "ruff==0.14.8"]
